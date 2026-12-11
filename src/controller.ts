@@ -48,6 +48,8 @@ export interface ControllerOptions {
 
 const IDLE_SHUTDOWN_MS = 60_000;
 
+const LOBBY_ANNOUNCEMENT = 'I am using Deceive, so I appear offline to friends.';
+
 export class MainController implements PresenceHost {
   private status: PresenceStatus;
   private enabled = true;
@@ -353,6 +355,19 @@ export class MainController implements PresenceHost {
     for (const connection of this.connections) {
       connection.sendMessageFromFakePlayer(message);
     }
+  }
+
+  /**
+   * Tell the current lobby, champion select or post-game chat that Deceive is in use
+   */
+  announceInLobbyChat(): void {
+    if (this.connections.some((connection) => connection.sendRoomMessage(LOBBY_ANNOUNCEMENT))) {
+      logger.info('Announced Deceive in lobby chat');
+      return;
+    }
+    this.sendMessageFromFakePlayer(
+      'Join a lobby or champion select first (with Enable Lobby Chat on).'
+    );
   }
 
   /**

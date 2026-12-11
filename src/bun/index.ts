@@ -173,6 +173,7 @@ async function main(): Promise<void> {
     onStatusChange: (status) => session?.proxy.setStatus(status),
     onToggleEnabled: () => session?.proxy.toggleEnabled(),
     onToggleMuc: () => session?.proxy.toggleConnectToMuc(),
+    onAnnounce: () => session?.proxy.announceInLobbyChat(),
     onLaunchDifferentGame: () => void launchDifferentGame(),
     onOpenLogs: () => {
       const logFile = logger.getLogFile();

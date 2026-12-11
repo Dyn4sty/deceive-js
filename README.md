@@ -115,6 +115,7 @@ Logs are written to `deceive.log` in the app's log folder. Use **Open Logs Folde
 - **Online / Offline / Mobile** - the status your friends see
 - **Default Status on Startup** - a fixed status, or **Remember Last**
 - **Enable Lobby Chat** - keep your presence in lobby and champion select chat
+- **Announce Deceive in Lobby Chat** - tell your lobby, champion select or post-game chat that you use Deceive
 - **Restart and Launch a Different Game**
 - **Open Logs Folder**
 - **Quit** - stops Deceive and the Riot Client

@@ -88,6 +88,9 @@ self.onmessage = (event: MessageEvent<MainToWorker>) => {
       case 'toggleMuc':
         controller?.toggleConnectToMuc();
         break;
+      case 'announce':
+        controller?.announceInLobbyChat();
+        break;
       case 'stop':
         stop();
         break;

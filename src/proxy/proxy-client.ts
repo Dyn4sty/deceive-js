@@ -125,6 +125,10 @@ export class ProxyClient extends EventEmitter {
     this.post({ type: 'toggleMuc' });
   }
 
+  announceInLobbyChat(): void {
+    this.post({ type: 'announce' });
+  }
+
   /**
    * Stop the proxies and the worker. Resolves once the worker has shut down (or timed out).
    */

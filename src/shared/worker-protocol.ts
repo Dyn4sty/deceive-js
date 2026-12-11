@@ -21,6 +21,7 @@ export type MainToWorker =
   | { type: 'setStatus'; status: PresenceStatus }
   | { type: 'toggleEnabled' }
   | { type: 'toggleMuc' }
+  | { type: 'announce' }
   | { type: 'stop' };
 
 export type WorkerToMain =

@@ -14,6 +14,7 @@ export interface TrayCallbacks {
   onStatusChange: (status: PresenceStatus) => void;
   onToggleEnabled: () => void;
   onToggleMuc: () => void;
+  onAnnounce: () => void;
   onLaunchDifferentGame: () => void;
   onOpenLogs: () => void;
   onQuit: () => void;
@@ -87,6 +88,9 @@ export class DeceiveTray {
       case 'toggle-muc':
         this.callbacks.onToggleMuc();
         break;
+      case 'announce':
+        this.callbacks.onAnnounce();
+        break;
       case 'launch-different-game':
         this.callbacks.onLaunchDifferentGame();
         break;
@@ -144,6 +148,12 @@ export class DeceiveTray {
         label: 'Enable Lobby Chat',
         action: 'toggle-muc',
         checked: state?.connectToMuc ?? false,
+        enabled: running,
+      },
+      {
+        type: 'normal',
+        label: 'Announce Deceive in Lobby Chat',
+        action: 'announce',
         enabled: running,
       },
       { type: 'separator' },

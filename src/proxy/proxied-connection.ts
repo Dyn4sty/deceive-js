@@ -97,6 +97,35 @@ function isRoomPresence(presence: string): boolean {
   return /\sto=/.test(openingTag);
 }
 
+/**
+ * Value of an attribute on the opening tag of a stanza. Values containing quotes are ignored.
+ */
+function getAttribute(stanza: string, name: string): string | null {
+  const openingTag = /^<[^>]*>/.exec(stanza)?.[0] ?? '';
+  const match = new RegExp(`\\s${name}=(?:'([^'"]*)'|"([^'"]*)")`).exec(openingTag);
+  return match ? (match[1] ?? match[2] ?? null) : null;
+}
+
+interface RoomPresence {
+  /** Bare room JID */
+  room: string;
+  /** Our JID in the room (room/nick) */
+  occupant: string;
+  leaving: boolean;
+}
+
+/**
+ * Room join, update or leave sent by the client. Room presences always carry a nick;
+ * presences to bare JIDs (subscriptions) are not rooms.
+ */
+function parseRoomPresence(presence: string): RoomPresence | null {
+  const to = getAttribute(presence, 'to');
+  const type = getAttribute(presence, 'type');
+  const slash = to?.indexOf('/') ?? -1;
+  if (!to || slash <= 0 || (type !== null && type !== 'unavailable')) return null;
+  return { room: to.slice(0, slash), occupant: to, leaving: type === 'unavailable' };
+}
+
 export class ProxiedConnection extends EventEmitter {
   private host: PresenceHost;
   private incoming: ProxySocket;
@@ -108,6 +137,8 @@ export class ProxiedConnection extends EventEmitter {
   private connected = true;
   /** Most recent presence (not directed at a room) sent by the client, unmodified */
   private lastPresence: string | null = null;
+  /** Joined chat rooms (bare JID to our occupant JID), in join order */
+  private rooms = new Map<string, string>();
   private insertedFakePlayer = false;
   private sentFakePlayerPresence = false;
   private valorantVersion: string | null = null;
@@ -158,6 +189,7 @@ export class ProxiedConnection extends EventEmitter {
       if (isRoomPresence(unit.xml)) {
         // Lobby chat presence: pass through, or drop if lobby chat is disabled
         const keep = !this.host.isEnabled() || this.host.shouldConnectToMuc();
+        if (keep) this.trackRoomPresence(unit.xml);
         return { xml: keep ? unit.xml : '' };
       }
 
@@ -190,6 +222,8 @@ export class ProxiedConnection extends EventEmitter {
 
     let out = '';
     for (const unit of this.fromServer.push(data)) {
+      if (unit.name === 'presence') this.trackRoomLeftByServer(unit.xml);
+
       if (!this.insertedFakePlayer && unit.name === 'iq' && unit.xml.includes(ROSTER_QUERY)) {
         this.insertedFakePlayer = true;
         logger.debug('Injecting fake player into roster');
@@ -394,6 +428,46 @@ export class ProxiedConnection extends EventEmitter {
 
     this.toClient.write(chatMessage);
     logger.debug(`Sent message from fake player: ${message}`);
+  }
+
+  /**
+   * Send a groupchat message as the user to the most recently joined room.
+   * Returns false when no room is joined.
+   */
+  sendRoomMessage(text: string): boolean {
+    const room = [...this.rooms.keys()].at(-1);
+    if (!room || !this.connected) return false;
+
+    this.toServer.write(
+      `<message id='deceive-${crypto.randomUUID()}' to='${room}' type='groupchat'>` +
+        `<body>${escapeXml(text)}</body>` +
+        '</message>'
+    );
+    logger.debug(`Sent message to room ${room}`);
+    return true;
+  }
+
+  private trackRoomPresence(presence: string): void {
+    const parsed = parseRoomPresence(presence);
+    if (!parsed) return;
+    // Updating an existing key keeps its position, so status updates to older rooms keep the order
+    if (parsed.leaving) this.rooms.delete(parsed.room);
+    else this.rooms.set(parsed.room, parsed.occupant);
+  }
+
+  /**
+   * Forget rooms the server removed us from (room closed, kicked), which the client never leaves itself
+   */
+  private trackRoomLeftByServer(presence: string): void {
+    if (this.rooms.size === 0 || getAttribute(presence, 'type') !== 'unavailable') return;
+    const from = getAttribute(presence, 'from');
+    if (!from) return;
+
+    const room = from.split('/')[0] ?? '';
+    const occupant = this.rooms.get(room);
+    if (occupant !== undefined && (from === occupant || /\scode=['"]110['"]/.test(presence))) {
+      this.rooms.delete(room);
+    }
   }
 
   /**

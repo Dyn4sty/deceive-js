@@ -159,3 +159,74 @@ describe('ProxiedConnection stream handling', () => {
     expect(conn.messages).toEqual(['Mobile']);
   });
 });
+
+describe('ProxiedConnection room messages', () => {
+  const LOBBY = 'lobby@sec.pvp.net';
+  const CHAMP_SELECT = 'cs@champ-select.pvp.net';
+  const join = (room: string) => `<presence to='${room}/me'><show>chat</show></presence>`;
+  const leave = (room: string) => `<presence to='${room}/me' type='unavailable'/>`;
+
+  /** Target room of the message sent by sendRoomMessage, or null when nothing was sent */
+  function announce(conn: ReturnType<typeof setup>, text = 'hi'): string | null {
+    const before = conn.toServer().length;
+    if (!conn.connection.sendRoomMessage(text)) return null;
+    const sent = conn.toServer().slice(before);
+    return /to='([^']*)'/.exec(sent)?.[1] ?? null;
+  }
+
+  it('sends an escaped groupchat message to the bare room JID', () => {
+    const conn = setup(PresenceStatus.Offline);
+    conn.send(join(CHAMP_SELECT));
+    const before = conn.toServer().length;
+
+    expect(conn.connection.sendRoomMessage('a & b')).toBe(true);
+    expect(conn.toServer().slice(before)).toMatch(
+      /^<message id='deceive-[0-9a-f-]+' to='cs@champ-select\.pvp\.net' type='groupchat'><body>a &amp; b<\/body><\/message>$/
+    );
+  });
+
+  it('keeps the most recently joined room active when an older room gets an update', () => {
+    const conn = setup(PresenceStatus.Offline);
+    conn.send(join(LOBBY) + join(CHAMP_SELECT) + join(LOBBY));
+    expect(announce(conn)).toBe(CHAMP_SELECT);
+  });
+
+  it('falls back to the previous room after leaving, and sends nothing without rooms', () => {
+    const conn = setup(PresenceStatus.Offline);
+    conn.send(join(LOBBY) + join(CHAMP_SELECT) + leave(CHAMP_SELECT));
+    expect(announce(conn)).toBe(LOBBY);
+
+    conn.send(leave(LOBBY));
+    expect(announce(conn)).toBeNull();
+  });
+
+  it('forgets rooms the server removed us from', () => {
+    const conn = setup(PresenceStatus.Offline);
+    conn.send(join(LOBBY) + join(CHAMP_SELECT));
+    const fromServer = (xml: string) => conn.connection.handleOutgoingData(Buffer.from(xml));
+
+    fromServer(`<presence from='${CHAMP_SELECT}/other' type='unavailable'/>`);
+    expect(announce(conn)).toBe(CHAMP_SELECT);
+
+    fromServer(`<presence from='${CHAMP_SELECT}/me' type='unavailable'/>`);
+    expect(announce(conn)).toBe(LOBBY);
+
+    fromServer(
+      `<presence from='${LOBBY}/renamed' type='unavailable'>` +
+        "<x xmlns='http://jabber.org/protocol/muc#user'><status code='110'/></x></presence>"
+    );
+    expect(announce(conn)).toBeNull();
+  });
+
+  it('does not treat presences to bare JIDs as rooms', () => {
+    const conn = setup(PresenceStatus.Offline);
+    conn.send("<presence to='friend@eu1.pvp.net' type='subscribed'/>");
+    expect(announce(conn)).toBeNull();
+  });
+
+  it('does not track rooms whose presence is dropped', () => {
+    const conn = setup(PresenceStatus.Offline, false);
+    conn.send(join(CHAMP_SELECT));
+    expect(announce(conn)).toBeNull();
+  });
+});
